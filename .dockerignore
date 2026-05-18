@@ -1,0 +1,10 @@
+# Excluir ficheros grandes que no son necesarios para la imagen de Ops Manager
+*.deb
+*.tar.gz
+*.tar
+VMware/
+scripts/
+ops-manager-config/
+docker-compose.yml
+.DS_Store
+README.md

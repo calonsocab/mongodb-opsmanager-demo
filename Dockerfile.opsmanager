@@ -1,0 +1,35 @@
+# =============================================================
+#  Dockerfile.opsmanager
+#  Ops Manager 8.0.23 sobre Ubuntu 22.04 (linux/amd64)
+#  En Apple Silicon se ejecuta emulado via QEMU — solo para demo
+# =============================================================
+FROM --platform=linux/amd64 ubuntu:22.04
+
+# Dependencias de sistema mínimas
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    openssl \
+    procps \
+    curl \
+    ca-certificates \
+    iproute2 \
+    && rm -rf /var/lib/apt/lists/*
+
+# Copiar la instalación de Ops Manager ya extraída del tar.gz
+COPY mongodb-mms/ /mongodb-mms/
+
+# Asegurar permisos de ejecución en los scripts
+RUN chmod +x /mongodb-mms/bin/*
+
+# Reducir heap para demo (por defecto son 8 GB, demasiado para una laptop)
+ENV MMS_HEAP_SIZE=2048
+ENV JAVA_HOME=/mongodb-mms/jdk
+ENV PATH=/mongodb-mms/jdk/bin:/mongodb-mms/bin:$PATH
+
+WORKDIR /mongodb-mms
+
+EXPOSE 8080 8443
+
+COPY docker-entrypoint-opsmanager.sh /entrypoint.sh
+RUN chmod +x /entrypoint.sh
+
+ENTRYPOINT ["/entrypoint.sh"]

@@ -1,0 +1,143 @@
+networks:
+  mongo-net:
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 172.21.0.0/24
+
+volumes:
+  rs1-data:
+  rs2-data:
+  rs3-data:
+  opsmanager-appdb-data:
+  opsmanager-keys:
+  opsmanager-logs:
+
+services:
+
+  # ----------------------------------------------------------
+  # REPLICA SET — 3 nodos MongoDB 8.2 (demo principal)
+  # ----------------------------------------------------------
+  mongo-rs1:
+    image: mongo:8.2
+    container_name: mongo-rs1
+    hostname: mongo-rs1
+    command: mongod --replSet rs0 --bind_ip_all --port 27017
+    ports:
+      - "27017:27017"
+    volumes:
+      - rs1-data:/data/db
+      - ./scripts:/scripts
+    networks:
+      mongo-net:
+        ipv4_address: 172.21.0.11
+    healthcheck:
+      test: echo 'db.runCommand("ping").ok' | mongosh localhost:27017/test --quiet
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  mongo-rs2:
+    image: mongo:8.2
+    container_name: mongo-rs2
+    hostname: mongo-rs2
+    command: mongod --replSet rs0 --bind_ip_all --port 27017
+    ports:
+      - "27018:27017"
+    volumes:
+      - rs2-data:/data/db
+    networks:
+      mongo-net:
+        ipv4_address: 172.21.0.12
+    healthcheck:
+      test: echo 'db.runCommand("ping").ok' | mongosh localhost:27017/test --quiet
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  mongo-rs3:
+    image: mongo:8.2
+    container_name: mongo-rs3
+    hostname: mongo-rs3
+    command: mongod --replSet rs0 --bind_ip_all --port 27017
+    ports:
+      - "27019:27017"
+    volumes:
+      - rs3-data:/data/db
+    networks:
+      mongo-net:
+        ipv4_address: 172.21.0.13
+    healthcheck:
+      test: echo 'db.runCommand("ping").ok' | mongosh localhost:27017/test --quiet
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  # Inicializa el RS una sola vez
+  mongo-init:
+    image: mongo:8.2
+    container_name: mongo-init
+    depends_on:
+      mongo-rs1:
+        condition: service_healthy
+      mongo-rs2:
+        condition: service_healthy
+      mongo-rs3:
+        condition: service_healthy
+    networks:
+      - mongo-net
+    volumes:
+      - ./scripts:/scripts
+    entrypoint: ["bash", "/scripts/init-rs.sh"]
+    restart: "no"
+
+  # ----------------------------------------------------------
+  # OPS MANAGER — Application Database (máx MongoDB 8.0)
+  # ----------------------------------------------------------
+  opsmanager-appdb:
+    image: mongo:8.0
+    container_name: opsmanager-appdb
+    hostname: opsmanager-appdb
+    ports:
+      - "27020:27017"
+    volumes:
+      - opsmanager-appdb-data:/data/db
+    networks:
+      mongo-net:
+        ipv4_address: 172.21.0.20
+    healthcheck:
+      test: echo 'db.runCommand("ping").ok' | mongosh localhost:27017/test --quiet
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  # ----------------------------------------------------------
+  # OPS MANAGER — Aplicación web (emulada amd64 en Apple Silicon)
+  # Primer arranque: 5-10 min. Arranques sucesivos: ~2 min.
+  # ----------------------------------------------------------
+  ops-manager:
+    build:
+      context: .
+      dockerfile: Dockerfile.opsmanager
+    platform: linux/amd64
+    container_name: ops-manager
+    hostname: ops-manager
+    depends_on:
+      opsmanager-appdb:
+        condition: service_healthy
+    ports:
+      - "8080:8080"
+    environment:
+      - MMS_HEAP_SIZE=2048
+    volumes:
+      - ./ops-manager-config/conf-mms.properties:/mongodb-mms/conf/conf-mms.properties:ro
+      - opsmanager-keys:/root/.mongodb-mms
+      - opsmanager-logs:/mongodb-mms/logs
+    ulimits:
+      nofile:
+        soft: 64000
+        hard: 64000
+    networks:
+      mongo-net:
+        ipv4_address: 172.21.0.30
+    restart: unless-stopped

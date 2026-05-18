@@ -1,0 +1,27 @@
+# Binarios grandes — descargar según el README
+mongodb-mms/
+*.tar.gz
+*.deb
+
+# macOS
+.DS_Store
+.AppleDouble
+.LSOverride
+
+# Playwright (sesiones de automatización de UI)
+.playwright-mcp/
+
+# Claude Code
+.claude/
+
+# Logs y capturas de sesión
+*.log
+Captura*.png
+
+# Fichero de config duplicado en raíz (usar ops-manager-config/)
+/conf-mms.properties
+/init-rs.sh
+/demo-commands.sh
+
+# VMware decks (no relevante para el despliegue)
+VMware/
